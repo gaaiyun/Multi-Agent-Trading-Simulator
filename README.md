@@ -1,249 +1,180 @@
-# Multi-Agent Trading Simulator 📊
+# Multi-Agent Trading Simulator
 
-An AI-powered trading decision system using multiple specialized agents with weighted voting mechanism.
+一个把"多 agent 分头分析 + 综合判断"思路落到可跑代码的交易决策模拟器。给单只股票同时跑 4 个独立 agent（基本面 / 技术 / 情绪 / 风险），再用一个 LLM Manager Agent 综合给出最终建议；当 LLM 不可用时优雅回退到加权投票。
 
-## 🌟 Features
+## 一、它解决什么问题
 
-### Multi-Agent Architecture
-- **Fundamental Agent** 📊 - Analyzes company financials, valuation metrics, profitability, and growth
-- **Technical Agent** 📈 - Analyzes price patterns, trends, technical indicators (RSI, MACD, Moving Averages)
-- **Sentiment Agent** 😊 - Analyzes market sentiment, momentum, volume trends, investor psychology
-- **Risk Agent** 🛡️ - Calculates risk metrics (volatility, beta, VaR, Sharpe ratio, max drawdown)
+写量化研究脚本时常见的两类痛点：
 
-### Voting Decision Mechanism
-- Confidence-weighted voting
-- Customizable agent weights
-- Consensus detection and disagreement flagging
-- Transparent reasoning aggregation
+1. 多维度分析散落在不同 notebook 里，最后做决策要在头脑里融合，依赖直觉
+2. 用单一 LLM agent 做决策容易"一锤定音"，无视基本面与技术面的天然冲突
 
-### Real-Time Analysis
-- Live market data via Yahoo Finance
-- Interactive price charts with technical indicators
-- Detailed agent analysis breakdown
-- Visual decision process visualization
+本项目让 4 个规则 agent 用各自的方法学独立给出分数与建议，再交给 Manager Agent 在它们之上做综合判断。规则 agent 透明可审计，Manager 用 LLM 处理"四份报告互相矛盾时该信谁"这种判断题。
 
-### Strategy Backtesting
-- Historical performance simulation
-- Transaction cost and slippage modeling
-- Comprehensive performance metrics:
-  - Total return & annualized return
-  - Sharpe ratio & Sortino ratio
-  - Maximum drawdown
-  - Win rate & profit factor
-- Trade log and analysis
+## 二、架构
 
-### Portfolio Simulation
-- Virtual capital management
-- Position sizing optimization
-- Multi-asset support
-- Performance tracking
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Python 3.8+
-- pip package manager
-
-### Installation
-
-1. **Clone or download the project**
-```bash
-cd multi-agent-trading-simulator
+```
+                yfinance / Alpha Vantage 数据
+                          │
+        ┌────────┬────────┼────────┬────────┐
+        ▼        ▼        ▼        ▼        
+   Fundamental Technical Sentiment Risk   (4 个规则 agent，纯 Python 实现，可审计)
+    Agent      Agent     Agent     Agent  
+        │        │        │        │
+        └────────┴───┬────┴────────┘
+                     ▼
+              4 份独立报告
+                     │
+        ┌────────────┼────────────┐
+        ▼                         ▼
+  VotingSystem              ManagerAgent
+  (加权投票，规则版)         (LLM 综合判断)
+        │                         │
+        └────────┬────────────────┘
+                 ▼
+          最终决策 + 推理 + 风险注记
 ```
 
-2. **Install dependencies**
+每个规则 agent 的方法学：
+
+| Agent | 输入 | 评分逻辑 |
+|---|---|---|
+| Fundamental | yfinance `info` 拿到的 17 个财务指标 | PE / PB / ROE / 利润率 / 增长率分位数评分（-10 到 +10） |
+| Technical | 历史日 K 线 | SMA20/50/200 趋势、RSI、MACD、布林带位置、近期高低点 |
+| Sentiment | 价格 + 成交量序列 | 量价背离、动量、波动率突变隐含的情绪信号（不依赖外部新闻 API） |
+| Risk | 日收益序列 | 年化波动率、Beta（vs S&P500）、95% VaR、最大回撤、Sharpe |
+
+Manager Agent 通过 ``LLMClient`` 抽象支持三种 backend：
+
+| Backend | 默认模型 | 环境变量 |
+|---|---|---|
+| openai | gpt-4o-mini | OPENAI_API_KEY |
+| anthropic | claude-3-5-haiku-20241022 | ANTHROPIC_API_KEY |
+| deepseek | deepseek-chat | DEEPSEEK_API_KEY |
+
+任一 backend 缺 key 或调用失败时自动回退到 ``VotingSystem`` 的加权投票，整个 pipeline 不会因为没 LLM 而中断。
+
+## 三、快速开始
+
+### 安装
+
 ```bash
 pip install -r requirements.txt
 ```
 
-3. **Run the dashboard**
+依赖里只有 ``openai`` / ``anthropic`` 是可选的——只要不用 Manager Agent 就不必装。
+
+### CLI
+
+```bash
+# 单股票综合分析
+python -m mts analyze AAPL
+
+# 跳过 LLM Manager，只看规则版投票（不消耗 LLM 调用配额）
+python -m mts analyze AAPL --no-llm
+
+# 切换 LLM backend
+python -m mts analyze AAPL --backend openai
+python -m mts analyze AAPL --backend deepseek
+
+# 看支持的模型
+python -m mts list-models
+
+# 区间回测：按月信号
+python -m mts backtest AAPL --start 2023-01-01 --end 2024-12-31 --capital 100000
+```
+
+`analyze` 输出 JSON，含每个 agent 的报告、规则版投票、Manager 的最终决策与风险注记。
+
+### 库调用
+
+```python
+from agents import (
+    FundamentalAgent, TechnicalAgent, SentimentAgent, RiskAgent,
+    ManagerAgent, LLMClient,
+)
+from voting_system import VotingSystem
+
+ticker = "AAPL"
+reports = [
+    FundamentalAgent().analyze(ticker),
+    TechnicalAgent().analyze(ticker),
+    SentimentAgent().analyze(ticker),
+    RiskAgent().analyze(ticker),
+]
+
+# 规则版投票
+result = VotingSystem().vote(reports)
+print(result.final_recommendation, result.consensus_strength)
+
+# LLM 综合（需配 LLM key）
+manager = ManagerAgent(llm_client=LLMClient(backend="deepseek"))
+decision = manager.decide(reports, ticker)
+print(decision.recommendation, decision.confidence, decision.risk_notes)
+```
+
+### Streamlit Dashboard
+
 ```bash
 streamlit run dashboard.py
 ```
 
-4. **Open your browser**
-Navigate to `http://localhost:8501`
+提供图形化界面：股票输入 → 各 agent 卡片 → 决策面板。
 
-## 📖 Usage
+## 四、设计取舍
 
-### Running Analysis
+**为什么规则 agent + LLM Manager，而不是直接让一个 LLM 看 4 份报告？**
 
-1. Enter a stock ticker (e.g., AAPL, GOOGL, TSLA)
-2. Select analysis period (1mo, 3mo, 6mo, 1y, 2y)
-3. Adjust agent weights in the sidebar
-4. Click "Run Analysis" to see:
-   - Price chart with moving averages
-   - Final trading decision
-   - Individual agent votes and reasoning
-   - Voting breakdown
+- 规则 agent 的产出是结构化的指标 + 评分，能被回测验证；纯 LLM agent 在长时间序列回测时输出不稳定
+- 规则 agent 不消耗 token，Manager 只在最后一步用 LLM，cost 可控
+- LLM 不可用时（家里断网、企业内网无外联）规则版仍能跑
 
-### Running Backtest
+**为什么 Manager 用 LLM 而不是用更复杂的规则？**
 
-1. Configure initial capital and position size
-2. Click "Run Backtest"
-3. Review performance metrics:
-   - Total return
-   - Sharpe ratio
-   - Maximum drawdown
-   - Trade log
+- 4 个 agent 互相矛盾时的取舍是高度依赖上下文的判断题（"基本面好但短期超买"在不同市况下结论不同），用规则容易 over-fitting
+- LLM 在这里做的是"研究主管"角色——综合多份报告做定性判断，而不是发明新事实
 
-### Customizing Agent Weights
+**为什么投票分配是等权 0.25？**
 
-Adjust the importance of each agent in the sidebar:
-- **Fundamental**: Weight for fundamental analysis
-- **Technical**: Weight for technical analysis
-- **Sentiment**: Weight for market sentiment
-- **Risk**: Weight for risk assessment
+- 默认等权，但 ``VotingSystem`` 接受 ``custom_weights`` 参数；可按个股 / 板块定制
+- ``confidence_weight`` 会让某 agent 信心低时自动减权
 
-Weights are automatically normalized to sum to 1.0.
-
-## 📁 Project Structure
+## 五、目录结构
 
 ```
-multi-agent-trading-simulator/
-├── dashboard.py              # Main Streamlit application
-├── voting_system.py          # Weighted voting mechanism
-├── portfolio_simulator.py    # Backtesting engine
-├── requirements.txt          # Python dependencies
-├── README.md                 # This file
-├── tests/                    # Unit tests
+.
+├── agents/
+│   ├── fundamental_agent.py    yfinance + 财务比率打分
+│   ├── technical_agent.py      技术指标
+│   ├── sentiment_agent.py      量价情绪
+│   ├── risk_agent.py           波动率 / VaR / Sharpe
+│   └── manager_agent.py        LLM 综合判断（可降级到 voting）
+├── voting_system.py            加权投票、共识度、分歧检测
+├── portfolio_simulator.py      回测引擎、交易成本、滑点
+├── __main__.py                 CLI 入口（analyze / backtest / list-models）
+├── dashboard.py                Streamlit 可视化
+├── tests/
 │   ├── test_agents.py
 │   ├── test_voting.py
-│   └── test_portfolio.py
-└── agents/                   # Agent modules
-    ├── __init__.py
-    ├── fundamental_agent.py  # Fundamental analysis
-    ├── technical_agent.py    # Technical analysis
-    ├── sentiment_agent.py    # Sentiment analysis
-    └── risk_agent.py         # Risk analysis
+│   ├── test_portfolio.py
+│   └── test_manager_agent.py   LLM 适配 + fallback + JSON 解析
+└── requirements.txt
 ```
 
-## 🧪 Running Tests
+## 六、测试
 
 ```bash
-# Install test dependencies
-pip install pytest pytest-cov
-
-# Run all tests
-pytest tests/ -v
-
-# Run with coverage
-pytest tests/ -v --cov=. --cov-report=html
+pytest tests/
 ```
 
-## 📊 Example Output
+所有 LLM 测试都用 ``unittest.mock`` 注入假 client，不打真实网络；CI 上不需要任何 LLM API key。
 
-### Analysis Tab
-- Interactive candlestick chart
-- Agent scores visualization
-- Final recommendation with confidence
-- Detailed reasoning from each agent
+## 七、参考
 
-### Backtest Tab
-- Portfolio performance over time
-- Key metrics (Sharpe, drawdown, win rate)
-- Complete trade log
-- Strategy comparison
+- TradingAgents (arXiv 2412.20138) — 多 agent 交易框架的学术参考
+- yfinance — 美股数据
+- LangChain / openai / anthropic SDK — LLM 调用
 
-## 🔧 Configuration
+## License
 
-### Agent Parameters
-
-Each agent can be customized:
-
-```python
-# Example: Custom agent initialization
-fundamental_agent = FundamentalAgent(confidence_weight=0.3)
-technical_agent = TechnicalAgent(confidence_weight=0.25)
-sentiment_agent = SentimentAgent(confidence_weight=0.25)
-risk_agent = RiskAgent(confidence_weight=0.2)
-```
-
-### Voting System
-
-```python
-# Custom weights
-weights = {
-    'Fundamental Agent': 0.3,
-    'Technical Agent': 0.3,
-    'Sentiment Agent': 0.2,
-    'Risk Agent': 0.2
-}
-
-voting_system = VotingSystem(default_weights=weights)
-result = voting_system.vote(agent_results)
-```
-
-### Portfolio Simulator
-
-```python
-# Custom simulation parameters
-simulator = PortfolioSimulator(
-    initial_capital=100000,
-    transaction_cost=0.001,  # 0.1%
-    slippage=0.0005  # 0.05%
-)
-```
-
-## 📈 Performance Metrics Explained
-
-| Metric | Description | Good Value |
-|--------|-------------|------------|
-| **Total Return** | Overall profit/loss percentage | > 0% |
-| **Annualized Return** | Yearly return rate | > 10% |
-| **Sharpe Ratio** | Risk-adjusted return | > 1.0 |
-| **Max Drawdown** | Largest peak-to-trough decline | < -20% |
-| **Win Rate** | Percentage of profitable trades | > 50% |
-| **Profit Factor** | Gross profits / Gross losses | > 1.5 |
-| **Volatility** | Annualized standard deviation | < 30% |
-
-## ⚠️ Disclaimer
-
-**This software is for educational and research purposes only.**
-
-- Not financial advice
-- Past performance does not guarantee future results
-- Always do your own research
-- Consult with a qualified financial advisor before making investment decisions
-- Use at your own risk
-
-## 🛠️ Technology Stack
-
-- **Frontend**: Streamlit
-- **Data Processing**: Pandas, NumPy
-- **Visualization**: Plotly
-- **Market Data**: Yahoo Finance (yfinance)
-- **Testing**: pytest, pytest-cov
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License.
-
-## 🙏 Acknowledgments
-
-- Yahoo Finance for market data
-- Streamlit for the amazing framework
-- The open-source community
-
-## 📞 Support
-
-For issues and questions:
-- Open an issue on GitHub
-- Check the documentation
-- Review example code in tests/
-
----
-
-**Built with ❤️ by the Multi-Agent Trading Simulator Team**
-
-*Version 1.0.0*
+MIT
