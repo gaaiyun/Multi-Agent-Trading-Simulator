@@ -1,0 +1,4 @@
+# LLM Manager 的可选依赖。不装这些，Manager 会优雅回退到规则版加权投票。
+# openai SDK 同时用于 OpenAI 与 DeepSeek（DeepSeek 走 OpenAI 兼容接口）。
+openai>=1.0.0
+anthropic>=0.18.0

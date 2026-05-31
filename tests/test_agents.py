@@ -1,5 +1,12 @@
-"""
-Unit tests for trading agents
+"""真实联网的 agent 端到端测试（打 yfinance）。
+
+这些测试验证 4 个 agent 在真实行情数据上的端到端行为，但依赖外网，
+CI 上会因限流 / 无外联而 flaky，故整体标记为 network、默认跳过：
+
+    pytest -m "not network"     # CI 默认（见 GitHub Actions）
+    pytest -m network           # 本地想真打网络时显式开
+
+不需要网络、断言具体数值的确定性版本见 tests/test_agents_hermetic.py。
 """
 
 import pytest
@@ -14,6 +21,9 @@ from agents.fundamental_agent import FundamentalAgent
 from agents.technical_agent import TechnicalAgent
 from agents.sentiment_agent import SentimentAgent
 from agents.risk_agent import RiskAgent
+
+# 本文件所有测试都需要真实联网
+pytestmark = pytest.mark.network
 
 
 class TestFundamentalAgent:

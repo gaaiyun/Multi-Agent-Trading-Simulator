@@ -1,0 +1,7 @@
+# CI / 测试最小运行集：跑 pytest -m "not network" 与 CLI 冒烟所需的全部依赖。
+# 不含 streamlit/plotly（看板才需要），也不含 LLM SDK（Manager 会回退到规则版）。
+pandas>=2.0.0
+numpy>=1.24.0
+scipy>=1.10.0
+yfinance>=0.2.31
+pytest>=7.4.0

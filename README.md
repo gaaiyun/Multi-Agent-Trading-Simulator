@@ -62,7 +62,15 @@ Manager Agent 通过 ``LLMClient`` 抽象支持三种 backend：
 pip install -r requirements.txt
 ```
 
-依赖里只有 ``openai`` / ``anthropic`` 是可选的——只要不用 Manager Agent 就不必装。
+核心依赖只有 4 个：``pandas`` / ``numpy`` / ``scipy`` / ``yfinance``，外加跑看板用的
+``streamlit`` / ``plotly``。
+
+LLM Manager 是可选的。缺 SDK 或缺 key 时会自动回退到规则版投票；要用它的 LLM 综合判断，
+再额外装：
+
+```bash
+pip install -r requirements-llm.txt
+```
 
 ### CLI
 
@@ -151,29 +159,46 @@ streamlit run dashboard.py
 │   └── manager_agent.py        LLM 综合判断（可降级到 voting）
 ├── voting_system.py            加权投票、共识度、分歧检测
 ├── portfolio_simulator.py      回测引擎、交易成本、滑点
-├── __main__.py                 CLI 入口（analyze / backtest / list-models）
+├── __main__.py                 CLI 实现（analyze / backtest / list-models）
+├── mts/                        python -m mts 入口包（委托到 __main__，并强制 UTF-8 输出）
 ├── dashboard.py                Streamlit 可视化
 ├── tests/
-│   ├── test_agents.py
+│   ├── test_agents.py          4 个 agent 的真实联网端到端测试（标记 network）
+│   ├── test_agents_hermetic.py 同样 4 个 agent 的确定性测试（不打网络）
+│   ├── test_cli.py             CLI 入口 + UTF-8 输出
 │   ├── test_voting.py
 │   ├── test_portfolio.py
-│   └── test_manager_agent.py   LLM 适配 + fallback + JSON 解析
-└── requirements.txt
+│   ├── test_manager_agent.py   LLM 适配 + fallback + JSON 解析
+│   └── conftest.py             确定性 OHLCV / .info 假数据 + yfinance 打桩
+├── requirements.txt            核心运行依赖
+├── requirements-llm.txt        可选：LLM Manager 的 SDK
+├── requirements-test.txt       CI / 测试最小集
+└── requirements-dev.txt        本地开发（= 核心 + pytest）
 ```
 
 ## 六、测试
 
 ```bash
-pytest tests/
+# 默认（CI 也是这条）：只跑不打网络的确定性测试
+pytest -m "not network"
+
+# 想真打 yfinance 跑端到端：
+pytest -m network
 ```
 
-所有 LLM 测试都用 ``unittest.mock`` 注入假 client，不打真实网络；CI 上不需要任何 LLM API key。
+测试分两层：``test_agents_hermetic.py`` 用 ``conftest.py`` 注入确定性假数据，断言落在
+具体数值上，稳定可复现；``test_agents.py`` 打真实 yfinance，标记为 ``network``、CI 默认跳过
+（外网在 CI 上限流、不稳）。所有 LLM 测试都用 ``unittest.mock`` 注入假 client，不打真实网络，
+CI 上不需要任何 API key。
+
+GitHub Actions（``.github/workflows/ci.yml``）在 Python 3.10 / 3.11 / 3.12 上跑
+``pytest -m "not network"`` 加 CLI 冒烟。
 
 ## 七、参考
 
 - TradingAgents (arXiv 2412.20138) — 多 agent 交易框架的学术参考
 - yfinance — 美股数据
-- LangChain / openai / anthropic SDK — LLM 调用
+- openai / anthropic SDK — Manager Agent 的 LLM 调用（可选）
 
 ## License
 
