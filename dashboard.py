@@ -24,7 +24,6 @@ from portfolio_simulator import PortfolioSimulator
 # Page configuration
 st.set_page_config(
     page_title="Multi-Agent Trading Simulator",
-    page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -182,13 +181,13 @@ def plot_portfolio_performance(portfolio_values: list, dates: list) -> go.Figure
 
 def main():
     """Main application"""
-    st.title("📊 Multi-Agent Trading Simulator")
-    st.markdown("""
-    **AI-powered trading decision system** using multiple specialized agents with weighted voting mechanism.
-    """)
-    
+    st.title("Multi-Agent Trading Simulator")
+    st.markdown(
+        "4 个规则 agent（基本面 / 技术 / 情绪 / 风险）独立打分，再加权投票得出综合信号。"
+    )
+
     # Sidebar configuration
-    st.sidebar.header("⚙️ Configuration")
+    st.sidebar.header("Configuration")
     
     # Ticker input
     default_tickers = ['AAPL', 'GOOGL', 'MSFT', 'AMZN', 'TSLA', 'NVDA', 'META', 'SPY']
@@ -243,7 +242,7 @@ def main():
         }
     
     # Main content tabs
-    tab1, tab2, tab3, tab4 = st.tabs(["🔍 Analysis", "📈 Backtest", "💼 Portfolio", "📚 About"])
+    tab1, tab2, tab3, tab4 = st.tabs(["Analysis", "Backtest", "Portfolio", "About"])
     
     with tab1:
         st.header("Real-Time Analysis")
@@ -252,7 +251,7 @@ def main():
         
         with col1:
             # Price chart
-            if st.button("🔄 Run Analysis", type="primary"):
+            if st.button("Run Analysis", type="primary"):
                 with st.spinner("Analyzing..."):
                     # Initialize agents
                     agents = initialize_agents()
@@ -326,7 +325,7 @@ def main():
         
         # Detailed agent analysis
         if 'agent_results' in st.session_state:
-            st.subheader("📋 Detailed Agent Analysis")
+            st.subheader("Detailed Agent Analysis")
             
             for result in st.session_state['agent_results']:
                 with st.expander(f"{result['agent']} - {result['recommendation']}"):
@@ -348,7 +347,7 @@ def main():
             
             # Voting breakdown
             if 'voting_result' in st.session_state:
-                st.subheader("🗳️ Voting Breakdown")
+                st.subheader("Voting Breakdown")
                 vr = st.session_state['voting_result']
                 
                 breakdown_df = voting_system.get_vote_breakdown(vr)
@@ -357,14 +356,14 @@ def main():
                 # Check for disagreement
                 has_disagreement, explanation = voting_system.detect_disagreement(vr)
                 if has_disagreement:
-                    st.warning(f"⚠️ {explanation}")
+                    st.warning(explanation)
                 else:
-                    st.success("✅ Agents show reasonable agreement")
+                    st.success("Agents show reasonable agreement")
     
     with tab2:
-        st.header("📈 Strategy Backtest")
+        st.header("Strategy Backtest")
         
-        if st.button("🚀 Run Backtest", type="primary"):
+        if st.button("Run Backtest", type="primary"):
             with st.spinner("Running backtest..."):
                 try:
                     # Get historical data
@@ -485,7 +484,7 @@ def main():
         if 'backtest_result' in st.session_state:
             result = st.session_state['backtest_result']
             
-            with st.expander("📊 Performance Metrics"):
+            with st.expander("Performance Metrics"):
                 metrics = result['metrics']
                 
                 col1, col2 = st.columns(2)
@@ -503,7 +502,7 @@ def main():
                     st.write(f"- Profit Factor: {metrics['profit_factor']:.2f}")
     
     with tab3:
-        st.header("💼 Portfolio Management")
+        st.header("Portfolio Management")
         
         st.info("Portfolio management features coming soon!")
         
@@ -517,34 +516,34 @@ def main():
         """)
     
     with tab4:
-        st.header("📚 About Multi-Agent Trading Simulator")
-        
+        st.header("About Multi-Agent Trading Simulator")
+
         st.markdown("""
         ### Overview
-        
-        This system uses multiple specialized AI agents to analyze stocks and make trading decisions through a weighted voting mechanism.
-        
+
+        4 个规则 agent 各自从一个维度分析股票，再用加权投票得出综合信号。
+
         ### Agents
-        
-        1. **Fundamental Agent** 📊
+
+        1. **Fundamental Agent**
            - Analyzes company financials
            - Evaluates valuation metrics (P/E, P/B, etc.)
            - Assesses profitability and growth
            - Reviews financial health
-        
-        2. **Technical Agent** 📈
+
+        2. **Technical Agent**
            - Analyzes price patterns and trends
            - Calculates technical indicators (RSI, MACD, Moving Averages)
            - Identifies support/resistance levels
            - Evaluates momentum
-        
-        3. **Sentiment Agent** 😊
+
+        3. **Sentiment Agent**
            - Analyzes market sentiment
            - Evaluates momentum and volume trends
            - Assesses investor psychology
            - Reviews analyst recommendations
-        
-        4. **Risk Agent** 🛡️
+
+        4. **Risk Agent**
            - Calculates risk metrics (volatility, beta, VaR)
            - Evaluates risk-adjusted returns
            - Assesses maximum drawdown
@@ -571,7 +570,7 @@ def main():
         
         ### Disclaimer
         
-        ⚠️ **This is for educational and research purposes only.**
+        **This is for educational and research purposes only.**
         
         This system does not constitute financial advice. Always do your own research and consult with a qualified financial advisor before making investment decisions.
         """)
